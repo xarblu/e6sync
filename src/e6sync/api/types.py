@@ -32,6 +32,7 @@ class E621Post:
     comment_count: int
     is_favorited: bool
     has_notes: bool
+    vote: int
     approver_id: Optional[int] = None
     uploader_id: Optional[int] = None
     uploader_name: Optional[str] = None

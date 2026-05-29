@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import requests
@@ -130,6 +131,7 @@ class E621ApiClient:
 
             if batch:
                 logger.debug(f"Got batch with {len(batch)} posts")
+                logger.debug(f"Batch:\n{json.dumps(batch, indent=2)}")
                 posts += [E621Post(**x) for x in batch]
             else:
                 logger.debug("Got empty batch - done")
