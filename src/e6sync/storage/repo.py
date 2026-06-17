@@ -83,15 +83,20 @@ class AssetRepository:
         :param url   URL to fetch from
         :param dest  Destination file
         """
-        temp: Path = dest.with_suffix(dest.suffix + ".__part__")
+        temp: Path = dest
+        temp = temp.with_stem("." + temp.stem)
+        temp = temp.with_suffix(temp.suffix + ".__part__")
         headers: dict[str, str] = {"User-Agent": USER_AGENT}
         res = self.requests_session.get(url, headers=headers, stream=True)
 
+        logger.debug(f"Fetching post in: '{temp}'")
+
         try:
-            with open(temp, "wb") as fd:
+            with temp.open("wb") as fd:
                 for chunk in res.iter_content(chunk_size=512):
                     fd.write(chunk)
             temp.rename(dest)
+            logger.debug(f"Renamed '{temp}' -> '{dest}'")
         finally:
             temp.unlink(missing_ok=True)
 
