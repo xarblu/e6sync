@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from typing import Annotated
-from enum import Enum
+from enum import Flag, auto
 
 
 @dataclass
@@ -13,11 +13,33 @@ class StatCounter:
     updated: Annotated[int, "Updated assets"] = 0
     new: Annotated[int, "New assets"] = 0
 
+    def countAsset(self, change: AssetChange) -> None:
+        """
+        Count an AssetChange
+        """
+        self.processed += 1
 
-class AssetChange(Enum):
+        match change:
+            case x if AssetChange.NEW in x:
+                self.new += 1
+
+            case x if AssetChange.UPDATED in x:
+                self.updated += 1
+
+
+class AssetChange(Flag):
     """
     Asset change status
     """
-    UNCHANGED = 0
-    UPDATED = 1
-    NEW = 2
+    UNCHANGED = auto()
+    UPDATED = auto()
+    NEW = auto()
+
+
+class LocalAssetState(Flag):
+    """
+    State of a local asset
+    """
+    MISSING = auto()
+    MD5_MISMATCH = auto()
+    PRESENT = auto()

@@ -3,6 +3,7 @@ import logging
 import os
 import requests
 
+from hashlib import md5 as md5hasher
 from pathlib import Path
 from requests.adapters import HTTPAdapter, Retry
 from typing import Annotated
@@ -11,7 +12,7 @@ from typing import Optional
 
 from .sidecar_manager import SidecarManager, ExifData
 from .util import date2path
-from .types import StatCounter, AssetChange
+from .types import StatCounter, AssetChange, LocalAssetState
 from e6sync.api import E621Post, USER_AGENT
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,23 @@ class AssetRepository:
         # perform migrations if needed
         if self.metadata["version"] < AssetRepository.latest_version:
             self.perform_migrations()
+
+    def _check_local(self, file: Path, md5: str) -> LocalAssetState:
+        """
+        Check local state of a file
+        """
+        if not file.is_file():
+            return LocalAssetState.MISSING
+
+        hasher = md5hasher()
+
+        with file.open("rb") as fd:
+            hasher.update(fd.read())
+
+        if hasher.hexdigest() != md5:
+            return LocalAssetState.MD5_MISMATCH
+
+        return LocalAssetState.PRESENT
 
     def _fetch_post(self, url: str, dest: Path) -> None:
         """
@@ -141,17 +159,28 @@ class AssetRepository:
         asset_state: AssetChange = AssetChange.UNCHANGED
         sidecar_state: AssetChange = AssetChange.UNCHANGED
 
-        if not dest.is_file():
-            self._fetch_post(post.file.url, dest)
-            asset_state = AssetChange.NEW
+        local_asset_state = self._check_local(dest, post.file.md5)
+
+        match local_asset_state:
+            case LocalAssetState.MD5_MISMATCH:
+                logger.warn(
+                    f"MD5 checksum of locally stored post {post.id} ({dest})"
+                    " doesn't match the server - refetching."
+                )
+                dest.unlink()
+                self._fetch_post(post.file.url, dest)
+                asset_state = AssetChange.UPDATED
+
+            case LocalAssetState.MISSING:
+                self._fetch_post(post.file.url, dest)
+                asset_state = AssetChange.NEW
+
+            case _:
+                asset_state = AssetChange.UNCHANGED
 
         sidecar_state = self.sidecar_manager.update_sidecar(post, sidecar)
 
-        self.stats.processed += 1
-        if asset_state == AssetChange.NEW:
-            self.stats.new += 1
-        elif sidecar_state == AssetChange.UPDATED:
-            self.stats.updated += 1
+        self.stats.countAsset(asset_state | sidecar_state)
 
     def _migration_0(self) -> None:
         """
