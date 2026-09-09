@@ -6,7 +6,20 @@ from e6sync.__about__ import __version__
 USER_AGENT = f"e6sync/{__version__} (by xarblu on e621)"
 
 
-@dataclass(frozen=True)
+@dataclass
+class E621PostFile:
+    """
+    E621Post.file field
+    """
+    width: int
+    height: int
+    ext: int
+    size: int
+    md5: str
+    url: str
+
+
+@dataclass
 class E621Post:
     """
     An e621 post object as returned by /posts.json
@@ -15,7 +28,7 @@ class E621Post:
     id: int
     created_at: str
     updated_at: str
-    file: dict
+    file: E621PostFile
     preview: dict
     sample: dict
     score: dict
@@ -37,3 +50,10 @@ class E621Post:
     uploader_id: Optional[int] = None
     uploader_name: Optional[str] = None
     duration: Optional[float] = None
+
+    def __post_init__(self) -> None:
+        """
+        Init nested dataclasses
+        """
+        if not isinstance(self.file, E621PostFile):
+            self.file = E621PostFile(**self.file)

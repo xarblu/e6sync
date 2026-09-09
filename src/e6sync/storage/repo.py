@@ -115,7 +115,7 @@ class AssetRepository:
         """
         logger.debug(f"Processing post: {post}")
 
-        ext: str = os.path.splitext(post.file["url"])[1]
+        ext: str = os.path.splitext(post.file.url)[1]
 
         # parse date, we only care about YYYY-MM-DD
         exif = ExifData.fromPost(post)
@@ -142,7 +142,7 @@ class AssetRepository:
         sidecar_state: AssetChange = AssetChange.UNCHANGED
 
         if not dest.is_file():
-            self._fetch_post(post.file["url"], dest)
+            self._fetch_post(post.file.url, dest)
             asset_state = AssetChange.NEW
 
         sidecar_state = self.sidecar_manager.update_sidecar(post, sidecar)
