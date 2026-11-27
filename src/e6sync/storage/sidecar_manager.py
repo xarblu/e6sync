@@ -44,12 +44,7 @@ class ExifData:
         if (val := post.description) != "":
             Description = val
 
-        TagsList = []
-
-        # e6 splits tags into types, we'll just write them as is
-        for _, tags in post.tags.items():
-            for tag in tags:
-                TagsList.append(tag)
+        TagsList = post.tags
 
         return ExifData(
                 DateTimeOriginal=DateTimeOriginal,

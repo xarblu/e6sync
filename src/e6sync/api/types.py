@@ -95,7 +95,7 @@ class E621Post(Base):
     created_at: str
     updated_at: str
     files: E621PostFiles
-    tags: dict
+    tags: list[str]
     locked_tags: dict
     change_seq: dict
     flags: dict

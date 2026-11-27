@@ -133,7 +133,7 @@ class AssetRepository:
         """
         logger.debug(f"Processing post: {post}")
 
-        ext: str = os.path.splitext(post.file.url)[1]
+        ext: str = os.path.splitext(post.files.original.url)[1]
 
         # parse date, we only care about YYYY-MM-DD
         exif = ExifData.fromPost(post)
@@ -159,7 +159,7 @@ class AssetRepository:
         asset_state: AssetChange = AssetChange.UNCHANGED
         sidecar_state: AssetChange = AssetChange.UNCHANGED
 
-        local_asset_state = self._check_local(dest, post.file.md5)
+        local_asset_state = self._check_local(dest, post.files.meta.md5)
 
         match local_asset_state:
             case LocalAssetState.MD5_MISMATCH:
@@ -168,11 +168,11 @@ class AssetRepository:
                     " doesn't match the server - refetching."
                 )
                 dest.unlink()
-                self._fetch_post(post.file.url, dest)
+                self._fetch_post(post.files.original.url, dest)
                 asset_state = AssetChange.UPDATED
 
             case LocalAssetState.MISSING:
-                self._fetch_post(post.file.url, dest)
+                self._fetch_post(post.files.original.url, dest)
                 asset_state = AssetChange.NEW
 
             case _:
