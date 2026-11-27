@@ -11,6 +11,8 @@ from e6sync.__about__ import __version__
 from e6sync.api import E621ApiClient
 from e6sync.storage import AssetRepository
 
+import os
+
 logger = logging.getLogger(__name__)
 
 
@@ -30,7 +32,7 @@ def e6sync() -> int:
                         help="API Key")
     parser.add_argument("--log",
                         required=False,
-                        default="INFO",
+                        default="DEBUG" if os.getenv("DEV_MODE") else "INFO",
                         type=str.upper,
                         choices=["DEBUG", "INFO", "WARN", "ERROR", "CRITICAL"])
     parser.add_argument("--library",

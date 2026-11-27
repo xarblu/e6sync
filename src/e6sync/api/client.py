@@ -125,9 +125,9 @@ class E621ApiClient:
                 logger.debug(f"Fetching page {params['page']}")
 
             batch: list[dict[str, Any]] = self._request(
-                    "/posts.json",
-                    params=params
-                    ).json()["posts"]
+                "/posts.json",
+                params=params
+            ).json()
 
             if batch:
                 logger.debug(f"Got batch with {len(batch)} posts")
