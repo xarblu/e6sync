@@ -20,8 +20,9 @@ classifiers = [
   "Programming Language :: Python :: Implementation :: CPython"
 ]
 dependencies = [
+    "pydantic",
     "requests",
-    "tqdm"
+    "tqdm",
 ]
 
 [project.urls]

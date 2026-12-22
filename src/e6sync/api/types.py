@@ -1,13 +1,5 @@
-from dataclasses import (
-    dataclass,
-    is_dataclass,
-    fields,
-    Field,
-)
-from typing import (
-    Optional,
-    Any,
-)
+from datetime import datetime
+from pydantic import BaseModel
 import logging
 
 from e6sync.__about__ import __version__
@@ -17,64 +9,33 @@ USER_AGENT = f"e6sync/{__version__} (by xarblu on e621)"
 logger = logging.getLogger(__name__)
 
 
-@dataclass
-class Base:
-    def __post_init__(self) -> None:
-        """
-        Recursively init dataclasses
-        """
-        if not is_dataclass(self):
-            return
-
-        for field in fields(self):
-            if (
-                is_dataclass(field.type) and
-                isinstance(field.type, type) and
-                not isinstance(self.__dict__[field.name], field.type)
-            ):
-                assert isinstance(self.__dict__, dict)
-
-                try:
-                    self.__dict__[field.name] = \
-                            field.type(**self.__dict__[field.name])
-                except TypeError:
-                    logger.error(f"Could not construct {field.type}"
-                                 f" from {self.__dict__[field.name]}")
-                    raise
-
-
-@dataclass
-class E621PostFileOriginal(Base):
+class E621PostFileOriginal(BaseModel):
     width: int
     height: int
     url: str
 
 
-@dataclass
-class E621PostFilePreview(Base):
+class E621PostFilePreview(BaseModel):
     width: int
     height: int
     jpg: str
     webp: str
 
 
-@dataclass
-class E621PostFileVideo(Base):
+class E621PostFileVideo(BaseModel):
     has: bool
     original: dict
 
 
-@dataclass
-class E621PostFilesMeta(Base):
+class E621PostFilesMeta(BaseModel):
     md5: str
-    ext: int
+    ext: str
     size: int
     duration: float | None
     has_sample: bool
 
 
-@dataclass
-class E621PostFiles(Base):
+class E621PostFiles(BaseModel):
     """
     E621Post.files field
     """
@@ -82,31 +43,67 @@ class E621PostFiles(Base):
     original: E621PostFileOriginal
     preview: E621PostFilePreview
     sample: E621PostFilePreview
-    video: E621PostFileVideo | None = None
+    video: E621PostFileVideo | None = None  # video only
 
 
-@dataclass
-class E621Post(Base):
+class E621PostRelationships(BaseModel):
+    parent_id: int | None
+    children: list[int]
+
+
+class E621PostStatsScore(BaseModel):
+    up: int
+    down: int
+    total: int
+
+
+class E621PostStats(BaseModel):
+    score: E621PostStatsScore
+    fav_count: int
+    is_favorited: bool
+    vote: int
+    comment_count: int
+    hotness: float
+
+
+class E621PostHas(BaseModel):
+    parent: bool
+    children: bool
+    active_children: bool
+    notes: bool
+    sample: bool
+
+
+class E621PostFlags(BaseModel):
+    pending: bool
+    flagged: bool
+    note_locked: bool
+    status_locked: bool
+    rating_locked: bool
+    deleted: bool
+
+
+class E621Post(BaseModel):
     """
     An e621 post object as returned by /posts.json
     https://e621.net/wiki_pages/2425#posts_list
     """
     id: int
-    created_at: str
-    updated_at: str
+    created_at: datetime
+    updated_at: datetime
+    change_seq: int
     files: E621PostFiles
-    tags: list[str]
-    locked_tags: dict
-    change_seq: dict
-    flags: dict
+    uploader_id: int
+    uploader_name: str
+    approver_id: int | None
+    stats: E621PostStats
+    flags: E621PostFlags
+    has: E621PostHas
+    relationships: E621PostRelationships
+    pools: list[int]
     rating: str
-    sources: dict
-    pools: dict
-    relationships: dict
+    locked_tags: list[str]
+    sources: list[str]
     description: str
-    stats: dict
-    has: dict
-    approver_id: Optional[int] = None
-    uploader_id: Optional[int] = None
-    uploader_name: Optional[str] = None
-    duration: Optional[float] = None
+    tags: list[str]
+    duration: float | None = None  # video only
