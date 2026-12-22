@@ -3,14 +3,13 @@ from __future__ import annotations
 import json
 import logging
 
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from random import randint
 from subprocess import Popen, PIPE, DEVNULL
 from typing import Annotated
 from typing import Any
-from typing import Optional
+from pydantic import BaseModel
 
 from e6sync.api import E621Post
 
@@ -20,87 +19,56 @@ from .util import exiftool_sanitize, exiftool_cstr
 logger = logging.getLogger(__name__)
 
 
-@dataclass
-class ExifData:
+class ExifData(BaseModel):
     """
     Class for exif data we manage
     """
 
     # exif tags
-    DateTimeOriginal: Annotated[Optional[datetime],
-                                "post created_at"] = None
-    Description: Annotated[Optional[str], "post description"] = None
-    TagsList: Annotated[Optional[list[str]], "post flattened tags"] = None
+    DateTimeOriginal: datetime | None = None
+    Description: str | None = None
+    TagsList: list[str] = []
 
     @staticmethod
     def fromPost(post: E621Post) -> ExifData:
         """
         Parse E621 post to ExifData
         """
-        DateTimeOriginal = datetime.strptime(post.created_at,
-                                             "%Y-%m-%dT%H:%M:%S.%f%z")
-
-        Description = None
-        if (val := post.description) != "":
-            Description = val
-
+        DateTimeOriginal = post.created_at
+        Description = post.description if post.description != "" else None
         TagsList = post.tags
 
         return ExifData(
-                DateTimeOriginal=DateTimeOriginal,
-                Description=Description,
-                TagsList=TagsList)
+            DateTimeOriginal=DateTimeOriginal,
+            Description=Description,
+            TagsList=TagsList,
+        )
 
     @staticmethod
-    def fromExiftool(post: dict[str, str | list[str]]) -> ExifData:
+    def fromExiftool(post: dict[str, Any]) -> ExifData:
         """
         Parse exiftool json ouput to ExifData
         """
-        DateTimeOriginal = None
-        val = post.get("DateTimeOriginal")
-        if isinstance(val, str):
-            # apparently this can have multiple formats
-            for fmt in ["%Y:%m:%d %H:%M:%S.%f%z", "%Y:%m:%d %H:%M:%S"]:
-                try:
-                    DateTimeOriginal = datetime.strptime(val, fmt)
-                    break
-                except ValueError:
-                    pass
-            else:
-                raise ValueError(f"Could not parse DateTimeOriginal: {val}")
-        elif val is None:
-            pass
-        else:
-            logger.warn("exiftool returned bad type "
-                        f"for DateTimeOriginal: {type(val)}")
+        DateTimeOriginal = exiftool_sanitize(
+            post.get("DateTimeOriginal")
+        )
 
-        Description = None
-        val = post.get("Description")
-        if (isinstance(val, str)
-                or isinstance(val, int)
-                or isinstance(val, float)
-                or isinstance(val, bool)):
-            Description = exiftool_sanitize(val)
-        elif val is None:
-            pass
-        else:
-            logger.warn("exiftool returned bad type "
-                        f"for Description: {type(val)}")
+        Description = exiftool_sanitize(
+            post.get("Description")
+        )
 
-        TagsList = []
-        val = post.get("TagsList")
-        if isinstance(val, list):
-            TagsList = [exiftool_sanitize(x) for x in val]
-        elif val is None:
-            pass
-        else:
-            logger.warn("exiftool returned bad type "
-                        f"for TagsList: {type(val)}")
+        TagsList = exiftool_sanitize(
+            post.get("TagsList")
+        )
+        if TagsList is None:
+            TagsList = []
 
+        # pydantic coerces these, type mismatch is expected
         return ExifData(
-                DateTimeOriginal=DateTimeOriginal,
-                Description=Description,
-                TagsList=TagsList)
+            DateTimeOriginal=DateTimeOriginal,  # type: ignore[arg-type]
+            Description=Description,  # type: ignore[arg-type]
+            TagsList=TagsList,  # type: ignore[arg-type]
+        )
 
     def asExiftoolArgs(self) -> list[str]:
         """
@@ -121,6 +89,26 @@ class ExifData:
 
         return args
 
+    def equals(self, other: ExifData) -> bool:
+        """
+        Compare exif data with these rules:
+        - DateTimeOriginal, Description -> must match exactly
+        - TagsList -> count must match, order does not matter
+        """
+        if self.DateTimeOriginal != other.DateTimeOriginal:
+            return False
+
+        if self.Description != other.Description:
+            return False
+
+        if len(self.TagsList) != len(other.TagsList):
+            return False
+
+        if set(self.TagsList) != set(other.TagsList):
+            return False
+
+        return True
+
 
 class SidecarManager:
     """
@@ -133,12 +121,16 @@ class SidecarManager:
         """
         Constructor
         """
-        self.exiftool = Popen(["exiftool",
-                               "-stay_open", "True",
-                               "-@", "-"],
-                              stdin=PIPE,
-                              stdout=PIPE,
-                              stderr=DEVNULL)
+        self.exiftool = Popen(
+            [
+                "exiftool",
+                "-stay_open", "True",
+                "-@", "-"
+            ],
+            stdin=PIPE,
+            stdout=PIPE,
+            stderr=DEVNULL
+        )
 
     def __del__(self) -> None:
         """
@@ -172,10 +164,15 @@ class SidecarManager:
         #   unclosed string)
         call_id: int = randint(1000, 9999)
 
+        default_args: list[str] = [
+            "-j",
+            f"-execute{call_id}",
+        ]
+
         logger.debug(f"exiftool call {call_id}: {args}")
 
         if (stdin := self.exiftool.stdin) is not None:
-            for arg in args + ["-j", f"-execute{call_id}"]:
+            for arg in args + default_args:
                 # exiftool -@ ARGFILE:
                 # for lines beginning with "#[CSTR]" the
                 # rest of the line is treated as a C string
@@ -220,7 +217,9 @@ class SidecarManager:
         if not sidecar.is_file():
             return ExifData()
 
-        args: list[str] = [str(sidecar)]
+        dateformat = ["-d", "%Y-%m-%dT%H:%M:%S%3f%:z"]
+
+        args: list[str] = [*dateformat, str(sidecar)]
 
         return ExifData.fromExiftool(self._exiftoolSubmit(args)[0])
 
@@ -243,10 +242,10 @@ class SidecarManager:
             tags.append("{e6sync}")
 
         logger.debug(f"Current: {current_exif}")
-        logger.debug(f"New: {new_exif}")
+        logger.debug(f"    New: {new_exif}")
 
         # speedup: skip if there is no changed info
-        if current_exif == new_exif:
+        if current_exif.equals(new_exif):
             logger.debug(f"Skipped sidecar: {sidecar} - already up-to-date")
             return AssetChange.UNCHANGED
 

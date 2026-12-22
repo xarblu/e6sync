@@ -2,6 +2,8 @@ import logging
 
 from datetime import datetime
 from pathlib import Path
+from typing import Any
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -16,10 +18,23 @@ def date2path(date: datetime) -> Path:
             / Path(str(date.day).rjust(2, "0")))
 
 
-def exiftool_sanitize(s: str | int | float | bool) -> str:
+def exiftool_sanitize(s: Any) -> str | None | list[str | None | list]:
     """
+    Sanitize exiftool values expected to be string
+
+    Iterabled (except str) will have this functions called on each element,
+    recursively sanitizing every element.
+
+    None is returned unchanged, anything else will be stringified
+
     :param s  Exiftool "strings"
     """
+    if s is None:
+        return None
+
+    if isinstance(s, Iterable) and not isinstance(s, str):
+        return [exiftool_sanitize(x) for x in s]
+
     # to find more weirdness:
     # e6sync ... --log debug |& tee e6sync.log
     # perl -e 'my $current; my $new; while (my $line = <>) { if ($line =~ /^DEBUG:e6sync.storage.sidecar_manager:Current: (.*)$/) { $current = $1; } if ($line =~ /^DEBUG:e6sync.storage.sidecar_manager:New: (.*)$/) { $new = $1; if ($current ne $new) { print "Diff:\n$current\n$new\n\n"; } } }' < e6sync.log
