@@ -7,15 +7,27 @@ from hashlib import md5 as md5hasher
 from pathlib import Path
 from requests.adapters import HTTPAdapter, Retry
 from typing import Annotated
-from typing import Any
-from typing import Optional
+from typing import (
+    Any,
+    Optional,
+)
+from datetime import datetime
 
 from .sidecar_manager import SidecarManager, ExifData
-from .util import date2path
 from .types import StatCounter, AssetChange, LocalAssetState
 from e6sync.api import E621Post, USER_AGENT
 
 logger = logging.getLogger(__name__)
+
+
+def date2path(date: datetime) -> Path:
+    """
+    Convert a time.struct_time to a Path of form YYYY/MM/DD
+    :param date  A date
+    """
+    return (Path(str(date.year).rjust(4, "0"))
+            / Path(str(date.month).rjust(2, "0"))
+            / Path(str(date.day).rjust(2, "0")))
 
 
 class AssetRepository:
